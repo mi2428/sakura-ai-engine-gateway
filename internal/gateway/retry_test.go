@@ -23,6 +23,10 @@ func TestClassifyResponse(t *testing.T) {
 		{name: "provider rate limit event", status: http.StatusOK, body: `data: {"error":{"code":"rate_limit_exceeded"}}`, want: retryRateLimit},
 		{name: "provider server error", status: http.StatusOK, body: `{"error":{"type":"internal_server_error"}}`, want: retryServerError},
 		{name: "retryable plain message", status: http.StatusOK, body: "Internal server error.", want: retryServerError},
+		{name: "unassigned model", status: http.StatusGatewayTimeout, body: `{"error":{"message":"Timeout waiting for assignment"}}`},
+		{name: "unassigned model with period", status: http.StatusGatewayTimeout, body: `{"error":{"message":"Timeout waiting for assignment."}}`},
+		{name: "unassigned model server status", status: http.StatusServiceUnavailable, body: `{"error":{"message":"Timeout waiting for assignment"}}`},
+		{name: "unrelated gateway timeout", status: http.StatusGatewayTimeout, body: `{"error":{"message":"upstream request timeout"}}`, want: retryTimeout},
 		{name: "client error", status: http.StatusUnauthorized, body: `{"error":{"code":"invalid_api_key"}}`},
 		{name: "successful response", status: http.StatusOK, body: `{"choices":[]}`},
 	}
@@ -54,11 +58,11 @@ func TestRetryAfterAndBackoff(t *testing.T) {
 	config.MaxBackoff = 120 * time.Second
 	config.Jitter = 0
 	got := []time.Duration{
-		retryDelay(config, 0, 0),
-		retryDelay(config, 1, 0),
-		retryDelay(config, 2, 0),
-		retryDelay(config, 3, 0),
-		retryDelay(config, 4, 0),
+		retryDelay(config, 0, 0, retryServerError),
+		retryDelay(config, 1, 0, retryServerError),
+		retryDelay(config, 2, 0, retryServerError),
+		retryDelay(config, 3, 0, retryServerError),
+		retryDelay(config, 4, 0, retryServerError),
 	}
 	want := []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second, 80 * time.Second, 120 * time.Second}
 	for index := range want {
@@ -66,8 +70,20 @@ func TestRetryAfterAndBackoff(t *testing.T) {
 			t.Fatalf("retry delay %d = %s, want %s", index, got[index], want[index])
 		}
 	}
-	if got := retryDelay(config, 0, 1000*time.Second); got != 1000*time.Second {
+	if got := retryDelay(config, 0, 1000*time.Second, retryRateLimit); got != 1000*time.Second {
 		t.Fatalf("provider Retry-After = %s, want 1000s", got)
+	}
+
+	// Timeout retries use their own shorter schedule so a gateway timeout
+	// reaches the caller sooner than a rate-limit cooldown would.
+	timeoutWant := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}
+	for index, want := range timeoutWant {
+		if got := retryDelay(config, index, 0, retryTimeout); got != want {
+			t.Fatalf("timeout retry delay %d = %s, want %s", index, got, want)
+		}
+	}
+	if got := retryDelay(config, 0, 1000*time.Second, retryTimeout); got != 1000*time.Second {
+		t.Fatalf("timeout Retry-After = %s, want 1000s", got)
 	}
 }
 

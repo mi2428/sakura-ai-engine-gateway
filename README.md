@@ -56,6 +56,7 @@ Compose forwards only variables listed in [`docker-compose.yml`](docker-compose.
 | `GOMEMLIMIT` | `4GiB` in Compose/Kubernetes | Go soft memory limit; keep below the container hard limit |
 | `SAKURA_RETRY_MAX` | `5` | Retries after the first attempt |
 | `SAKURA_RETRY_BASE_INTERVAL` | `10s` | Initial retry backoff |
+| `SAKURA_RETRY_TIMEOUT_BASE_INTERVAL` | `1s` | Initial backoff for `408` / `504` retries |
 | `SAKURA_RETRY_MAX_INTERVAL` | `120s` | Backoff cap; provider `Retry-After` is honored |
 | `SAKURA_RETRY_JITTER` | `1s` | Maximum random delay added to backoff |
 | `SAKURA_RETRY_BUDGET` | `3200s` | Retry budget before streaming starts |

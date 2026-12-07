@@ -107,7 +107,7 @@ func (pool *tokenPool) rateLimited(lease tokenLease, providerDelay time.Duration
 	defer pool.mu.Unlock()
 
 	slot := &pool.slots[lease.index]
-	delay := retryDelay(pool.config, slot.rateLimitRun, providerDelay)
+	delay := retryDelay(pool.config, slot.rateLimitRun, providerDelay, retryRateLimit)
 	slot.rateLimitRun++
 	if until := time.Now().Add(delay); until.After(slot.cooldownUntil) {
 		slot.cooldownUntil = until

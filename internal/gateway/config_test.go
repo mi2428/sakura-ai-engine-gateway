@@ -21,6 +21,7 @@ func testConfig(upstream *url.URL) Config {
 		QueueTimeout:        time.Minute,
 		MaxRetries:          5,
 		BaseBackoff:         10 * time.Second,
+		TimeoutBackoff:      time.Second,
 		MaxBackoff:          120 * time.Second,
 		Jitter:              time.Second,
 		RetryBudget:         3200 * time.Second,
@@ -46,6 +47,9 @@ func TestLoadConfig(t *testing.T) {
 	}
 	if config.MaxRetries != 2 || config.BaseBackoff != 15*time.Millisecond {
 		t.Fatalf("retry config = (%d, %s)", config.MaxRetries, config.BaseBackoff)
+	}
+	if config.TimeoutBackoff != defaultTimeoutBackoff {
+		t.Fatalf("timeout backoff = %s, want %s", config.TimeoutBackoff, defaultTimeoutBackoff)
 	}
 	if config.MaxQueuedRequests != 64 || config.QueueTimeout != time.Minute || config.MaxRequestBytes != 64<<20 || config.MemoryCgroupPath != defaultMemoryCgroupPath {
 		t.Fatalf("request/queue defaults = %+v", config)
@@ -89,6 +93,7 @@ func TestConfigRejectsInvalidUpstreamAndLimits(t *testing.T) {
 		{name: "zero queue timeout", change: func(config *Config) { config.QueueTimeout = 0 }},
 		{name: "excessive body size", change: func(config *Config) { config.MaxRequestBytes = maximumRequestBytes + 1 }},
 		{name: "negative retry count", change: func(config *Config) { config.MaxRetries = -1 }},
+		{name: "negative timeout backoff", change: func(config *Config) { config.TimeoutBackoff = -time.Second }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
