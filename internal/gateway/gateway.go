@@ -218,7 +218,7 @@ func (gateway *Gateway) proxy(writer http.ResponseWriter, request *http.Request,
 				return
 			}
 			reason := upstreamFailureReason(err)
-			delay := retryDelay(gateway.config, retryCount, 0)
+			delay := retryDelay(gateway.config, retryCount, 0, reason)
 			if gateway.canRetry(retryCount, delay, deadline) {
 				retryCount++
 				lastReason = reason
@@ -258,7 +258,7 @@ func (gateway *Gateway) proxy(writer http.ResponseWriter, request *http.Request,
 			}
 		} else if reason != "" {
 			providerDelay := retryAfter(response.Header.Get("Retry-After"), time.Now())
-			delay := retryDelay(gateway.config, retryCount, providerDelay)
+			delay := retryDelay(gateway.config, retryCount, providerDelay, reason)
 			if gateway.canRetry(retryCount, delay, deadline) {
 				if reason == retryTimeout {
 					if updated, changed := timeoutRetryBody(requestBody); changed {

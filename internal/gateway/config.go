@@ -24,6 +24,7 @@ const (
 	defaultQueueTimeout        = time.Minute
 	defaultMaxRetries          = 5
 	defaultBaseBackoff         = 10 * time.Second
+	defaultTimeoutBackoff      = time.Second
 	defaultMaxBackoff          = 120 * time.Second
 	defaultJitter              = time.Second
 	defaultRetryBudget         = 3200 * time.Second
@@ -47,6 +48,7 @@ type Config struct {
 	QueueTimeout        time.Duration
 	MaxRetries          int
 	BaseBackoff         time.Duration
+	TimeoutBackoff      time.Duration
 	MaxBackoff          time.Duration
 	Jitter              time.Duration
 	RetryBudget         time.Duration
@@ -85,6 +87,10 @@ func LoadConfig() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	timeoutBackoff, err := durationEnv("SAKURA_RETRY_TIMEOUT_BASE_INTERVAL", defaultTimeoutBackoff)
+	if err != nil {
+		return Config{}, err
+	}
 	maxBackoff, err := durationEnv("SAKURA_RETRY_MAX_INTERVAL", defaultMaxBackoff)
 	if err != nil {
 		return Config{}, err
@@ -112,6 +118,7 @@ func LoadConfig() (Config, error) {
 		QueueTimeout:        queueTimeout,
 		MaxRetries:          maxRetries,
 		BaseBackoff:         baseBackoff,
+		TimeoutBackoff:      timeoutBackoff,
 		MaxBackoff:          maxBackoff,
 		Jitter:              jitter,
 		RetryBudget:         retryBudget,
@@ -143,7 +150,7 @@ func (c Config) Validate() error {
 	if c.MaxRequestBytes <= 0 || c.MaxRequestBytes > maximumRequestBytes || c.MaxQueuedRequests <= 0 || c.MaxQueuedRequests > maximumQueuedRequests || c.QueueTimeout <= 0 || c.QueueTimeout > maximumConfiguredDuration || c.MaxRetries < 0 || c.MaxRetries > maximumRetryCount {
 		return errors.New("gateway request and queue limits exceed safe bounds")
 	}
-	if c.BaseBackoff < 0 || c.MaxBackoff < c.BaseBackoff || c.Jitter < 0 || c.RetryBudget <= 0 || c.UpstreamIdleTimeout <= 0 || c.MaxBackoff > maximumConfiguredDuration || c.Jitter > maximumConfiguredDuration || c.RetryBudget > maximumConfiguredDuration || c.UpstreamIdleTimeout > maximumConfiguredDuration {
+	if c.BaseBackoff < 0 || c.TimeoutBackoff < 0 || c.MaxBackoff < c.BaseBackoff || c.Jitter < 0 || c.RetryBudget <= 0 || c.UpstreamIdleTimeout <= 0 || c.MaxBackoff > maximumConfiguredDuration || c.Jitter > maximumConfiguredDuration || c.RetryBudget > maximumConfiguredDuration || c.UpstreamIdleTimeout > maximumConfiguredDuration {
 		return errors.New("retry and upstream timeout settings are inconsistent")
 	}
 	seenAccounts := make(map[string]struct{}, len(c.AccountTokens))
@@ -164,8 +171,9 @@ func (c Config) Validate() error {
 
 func minimumRetryBudget(c Config) time.Duration {
 	minimum := time.Duration(c.MaxRetries+1)*c.UpstreamIdleTimeout + retrySafetyMargin
+	base := max(c.BaseBackoff, c.TimeoutBackoff)
 	for attempt := range c.MaxRetries {
-		minimum += retryBackoff(c.BaseBackoff, c.MaxBackoff, attempt) + c.Jitter
+		minimum += retryBackoff(base, c.MaxBackoff, attempt) + c.Jitter
 	}
 	return minimum
 }
